@@ -1,22 +1,51 @@
 import pandas as pd
 from quadmatch import disaggregate
 
-data = pd.read_excel(r"C:/User/mydata.xlsx")   # needs a "year" column
+# ---------- Annual data ----------
+data = pd.read_excel(r"C:/Users/yourname/mydata.xlsx")  # needs a "year" column
 
-# Annual to quarterly (4 per year)
-quarterly = disaggregate(data, k=4, method="sum", date_col="year")
-print(quarterly[["x1", "x2", "x3", "x4"]].head(20))
-quarterly.to_excel(r"C:/Users/final_quarterly_rev.xlsx")
-print("Saved -> final_quarterly_rev.xlsx")
+# Annual to quarterly
+quarterly = disaggregate(data, to_freq="quarterly", method="sum", date_col="year")
+print(quarterly.head(20))
+quarterly.to_excel(r"C:/Users/yourname/final_quarterly.xlsx", index=False)
 
-# Annual to monthly (12 per year)
-monthly = disaggregate(data, k=12, method="sum", date_col="year")
-print(monthly[["x1", "x2", "x3", "x4"]].head(20))
-monthly.to_excel(r"C:/Users/final_monthly_rev.xlsx")
-print("Saved -> final_monthly_rev.xlsx")
+# Annual to monthly
+monthly = disaggregate(data, to_freq="monthly", method="sum", date_col="year")
+monthly.to_excel(r"C:/Users/yourname/final_monthly.xlsx", index=False)
 
-# Annual to weekly (52 or 53 per year, as in EViews)
-weekly = disaggregate(data, k=52, method="sum", date_col="year")
-print(weekly[["x1", "x2", "x3", "x4"]].head(20))
-weekly.to_excel(r"C:/Users/final_weekly_rev.xlsx")
-print("Saved -> final_weekly_rev.xlsx")
+# Annual to weekly
+weekly = disaggregate(data, to_freq="weekly", method="sum", date_col="year")
+weekly.to_excel(r"C:/Users/yourname/final_weekly.xlsx", index=False)
+
+# ---------- Quarterly data ----------
+qdata = pd.read_excel(r"C:/Users/yourname/myquarterly.xlsx")  # date column, e.g. 2000Q1
+
+# Quarterly to monthly
+q_to_m = disaggregate(
+    qdata,
+    from_freq="quarterly",
+    to_freq="monthly",
+    method="sum",
+    date_col="date"
+)
+
+# Quarterly to weekly
+q_to_w = disaggregate(
+    qdata,
+    from_freq="quarterly",
+    to_freq="weekly",
+    method="sum",
+    date_col="date"
+)
+
+# ---------- Monthly data ----------
+mdata = pd.read_excel(r"C:/Users/yourname/mymonthly.xlsx")  # date column, e.g. 2000-01
+
+# Monthly to weekly
+m_to_w = disaggregate(
+    mdata,
+    from_freq="monthly",
+    to_freq="weekly",
+    method="sum",
+    date_col="date"
+)

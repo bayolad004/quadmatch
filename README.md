@@ -1,113 +1,127 @@
 # quadmatch
 
-**Quadratic-match temporal disaggregation in Python.**
-
-`quadmatch` converts low-frequency data (annual) into higher-frequency observations (quarterly, monthly, or weekly) using the same method as EViews **Quadratic-match Average** and **Quadratic-match Sum**.
+Quadratic-match temporal disaggregation in Python. It converts low-frequency data (annual, quarterly or monthly) into higher-frequency data (quarterly, monthly or weekly) using quadratic-match interpolation.
 
 ## Installation
 
-Install directly from GitHub using pip:
+Install from PyPI:
+
+```bash
+python -m pip install quadmatch
+```
+
+To install the latest development version directly from GitHub (no Git required):
 
 ```bash
 python -m pip install https://github.com/bayolad004/quadmatch/archive/refs/heads/main.zip
 ```
 
-Alternatively, if Git is installed on your system:
+To upgrade an existing installation:
 
 ```bash
-python -m pip install git+https://github.com/bayolad004/quadmatch.git
+python -m pip install --upgrade quadmatch
 ```
 
-To update to the latest version later, run:
-
-```bash
-python -m pip install --upgrade --no-deps https://github.com/bayolad004/quadmatch/archive/refs/heads/main.zip
-```
-
-This updates `quadmatch` without upgrading or reinstalling its other dependencies.
-
-**Requirements:** Python 3.8 or higher, NumPy, pandas, and openpyxl. Dependencies are installed automatically.
+**Requirements:** Python 3.8 or higher. Dependencies include NumPy, pandas and openpyxl, which are installed automatically.
 
 ## Usage
 
-Import the package and load your dataset. Your data must contain a `year` column and one column for each series to be disaggregated.
+### 1. Annual data to higher frequencies
+
+For annual data, specify the target frequency using `to_freq`:
 
 ```python
 import pandas as pd
 from quadmatch import disaggregate
 
-# Load your annual data
+# Your data needs a "year" column and one column for each series
 data = pd.read_excel("my_data.xlsx")
 
-# Annual to quarterly
-quarterly = disaggregate(data, k=4, method="sum", date_col="year")
-
-# Annual to monthly
-monthly = disaggregate(data, k=12, method="sum", date_col="year")
-
-# Annual to weekly
-weekly = disaggregate(data, k=52, method="sum", date_col="year")
-
-# Save the resulting datasets to Excel
-quarterly.to_excel("final_quarterly.xlsx", index=False)
-monthly.to_excel("final_monthly.xlsx", index=False)
-weekly.to_excel("final_weekly.xlsx", index=False)
+quarterly = disaggregate(data, to_freq="quarterly", method="sum", date_col="year")
+monthly   = disaggregate(data, to_freq="monthly",   method="sum", date_col="year")
+weekly    = disaggregate(data, to_freq="weekly",    method="sum", date_col="year")
 ```
 
-For a single series, use `quadratic_match` directly:
+### 2. Quarterly or monthly data to higher frequencies
+
+For data that are already quarterly or monthly, specify the original frequency using `from_freq`:
+
+```python
+# Your date column can contain "2000Q1" or actual dates such as 2000-03-31
+qdata = pd.read_excel("my_quarterly_data.xlsx")
+
+monthly = disaggregate(qdata, from_freq="quarterly", to_freq="monthly", date_col="date")
+weekly  = disaggregate(qdata, from_freq="quarterly", to_freq="weekly",  date_col="date")
+
+# Your date column can contain "2000-01" or actual dates such as 2000-01-31
+mdata = pd.read_excel("my_monthly_data.xlsx")
+
+weekly = disaggregate(mdata, from_freq="monthly", to_freq="weekly", date_col="date")
+```
+
+### 3. Single-series disaggregation
+
+For a single numerical series, use `quadratic_match` directly:
 
 ```python
 from quadmatch import quadratic_match
 
-# Convert annual FDI data into quarterly observations
-y_quarterly = quadratic_match(
-    data["fdi"].values,
-    k=4,
-    method="sum"
-)
+y_quarterly = quadratic_match(data["fdi"].values, k=4, method="sum")
 ```
+
+The `k` argument specifies the number of higher-frequency observations generated per lower-frequency observation. For annual data, `k=4` produces quarterly data, `k=12` produces monthly data, and `k=52` produces weekly data.
 
 ## Options
 
-| Option | Value | Meaning |
+### Supported frequency conversions
+
+| Original frequency (`from_freq`) | Target frequency (`to_freq`) |
+|---|---|
+| `"annual"` (default) | `"quarterly"` |
+| `"annual"` | `"monthly"` |
+| `"annual"` | `"weekly"` |
+| `"quarterly"` | `"monthly"` |
+| `"quarterly"` | `"weekly"` |
+| `"monthly"` | `"weekly"` |
+
+### Aggregation methods
+
+| Method | Description | Typical application |
 |---|---|---|
-| `k` | `4` | Annual to quarterly |
-| `k` | `12` | Annual to monthly |
-| `k` | `52` | Annual to weekly (52 or 53 weeks per year, as in EViews) |
-| `method` | `"sum"` | High-frequency values add up to the corresponding low-frequency value. Use for flow variables. |
-| `method` | `"average"` | High-frequency values average to the corresponding low-frequency value. Use for rates or index levels. |
+| `"sum"` | Higher-frequency values sum to the corresponding lower-frequency value. | Flow variables, such as expenditure and investment. |
+| `"average"` | Higher-frequency values average to the corresponding lower-frequency value. | Rates, ratios and index levels. |
 
-**Data requirements and notes:**
+## Additional Notes
 
-- `date_col` specifies the name of the column containing the annual observations. Its default usage in the examples is `"year"`.
-- The first row must correspond to the first year, and subsequent years must follow consecutively without gaps.
-- At least three low-frequency observations are required.
-- Use `method="sum"` for flow variables such as investment, exports, expenditure, and financial flows.
-- Use `method="average"` for rates, ratios, and index levels such as inflation rates, interest rates, and price indices.
-- Select the disaggregation method according to the measurement properties of the variable.
+- `date_col` specifies the name of the date column. For annual data, this is typically the year column.
+- The first row must represent the first observation in the series.
+- Observations must be consecutive, with no missing periods.
+- At least three observations are required.
+- Weekly dates represent a consistent weekday within each period. The number of weeks varies across periods.
+- By default, the weekday is determined by the weekday of the first day of the initial period. You can specify a different weekday using the `weekday` argument.
 
-## Citation
+For example, to generate weekly observations dated on Sundays:
 
-If you use `quadmatch` in your research or academic work, please cite the software as follows:
-
-```bibtex
-@software{muili2026quadmatch,
-  author  = {Muili, Hamid Adebayo},
-  title   = {quadmatch: Quadratic-Match Temporal Disaggregation in Python},
-  year    = {2026},
-  url     = {https://github.com/bayolad004/quadmatch}
-}
+```python
+weekly = disaggregate(
+    data,
+    to_freq="weekly",
+    method="sum",
+    date_col="year",
+    weekday="SUN"
+)
 ```
 
-Please also cite the original methodological reference underlying quadratic-match temporal disaggregation when using the package. The implementation is designed to reproduce the quadratic-match average and sum procedures available in EViews.
+## License
 
-## Related software
+This project is distributed under the MIT License.
 
-- **EViews:** Provides quadratic-match temporal disaggregation through its Quadratic-match Average and Quadratic-match Sum procedures.
-- **Python:** `quadmatch` provides a Python implementation of quadratic-match temporal disaggregation for annual-to-higher-frequency data conversion.
+## Author
 
-## Author and licence
+**Muili Hamid Adebayo**
 
-**Hamid Adebayo Muili** · [GitHub](https://github.com/bayolad004)
+GitHub: [bayolad004](https://github.com/bayolad004)
 
-MIT Licence © 2026 Hamid Adebayo Muili.
+## Issues and Contributions
+
+Bug reports, suggestions and contributions are welcome through the project's GitHub repository.

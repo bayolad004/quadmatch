@@ -1,23 +1,28 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "quadmatch"
-version = "0.1.0"
-description = "Quadratic-match (average / sum) temporal disaggregation, as in EViews"
+version = "0.2.2"
+description = "Quadratic-match temporal disaggregation in Python"
 readme = "README.md"
 requires-python = ">=3.8"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "Muili Hamid Adebayo", email = "hamidmuili@gmail.com"}]
+keywords = ["temporal disaggregation", "quadratic match", "time series", "frequency conversion"]
 dependencies = ["numpy", "pandas", "openpyxl"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
 ]
 
 [project.urls]
 Homepage = "https://github.com/bayolad004/quadmatch"
+Source = "https://github.com/bayolad004/quadmatch"
+Issues = "https://github.com/bayolad004/quadmatch/issues"
 
 [tool.setuptools]
 packages = ["quadmatch"]
