@@ -1,5 +1,11 @@
 # quadmatch
 
+[![PyPI version](https://img.shields.io/pypi/v/quadmatch.svg)](https://pypi.org/project/quadmatch/)
+[![Python versions](https://img.shields.io/pypi/pyversions/quadmatch.svg)](https://pypi.org/project/quadmatch/)
+[![License](https://img.shields.io/pypi/l/quadmatch.svg)](https://github.com/bayolad004/quadmatch/blob/main/LICENSE)
+[![Downloads](https://img.shields.io/pypi/dm/quadmatch.svg)](https://pypi.org/project/quadmatch/)
+
+
 Quadratic-match temporal disaggregation in Python. It converts low-frequency data (annual, quarterly or monthly) into higher-frequency data (quarterly, monthly or weekly) using quadratic-match interpolation.
 
 ## Installation
