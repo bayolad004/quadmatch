@@ -2,4 +2,4 @@
 from .core import quadratic_match, disaggregate
 
 __all__ = ["quadratic_match", "disaggregate"]
-__version__ = "0.1.0"
+__version__ = "0.2.1"

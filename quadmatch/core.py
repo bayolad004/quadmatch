@@ -88,12 +88,84 @@ def quadratic_match(
     return y_high
 
 
+# Names that can be used instead of numbers
+_FREQ_NAMES = {
+    "annual": "annual", "yearly": "annual", "year": "annual", "a": "annual", "y": "annual",
+    "quarterly": "quarterly", "quarter": "quarterly", "q": "quarterly",
+    "monthly": "monthly", "month": "monthly", "m": "monthly",
+    "weekly": "weekly", "week": "weekly", "w": "weekly",
+}
+_K_NAMES = {4: "quarterly", 12: "monthly", 52: "weekly"}
+_PERIOD_CODE = {"annual": "Y", "quarterly": "Q", "monthly": "M"}
+# fixed number of high-frequency points inside one low-frequency period
+_FIXED_K = {("annual", "quarterly"): 4, ("annual", "monthly"): 12, ("quarterly", "monthly"): 3}
+# weekly is different: a period has 52/53 (year), 13/14 (quarter) or 4/5 (month) Sundays
+_WEEKLY_FROM = ("annual", "quarterly", "monthly")
+
+
+def _clean_freq(name, what):
+    key = str(name).strip().lower()
+    if key not in _FREQ_NAMES:
+        raise ValueError(
+            f"{what}='{name}' is not known. Use 'annual', 'quarterly', 'monthly' or 'weekly'."
+        )
+    return _FREQ_NAMES[key]
+
+
+_DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
+
+
+def _clean_weekday(name):
+    key = str(name).strip().upper()[:3]
+    if key not in _DAYS:
+        raise ValueError(f"weekday='{name}' is not known. Use for example 'MON', 'WED' or 'SUN'.")
+    return key
+
+
+def _low_periods(values, low_freq, n):
+    """Turn the date column into a PeriodIndex and check it has no gaps."""
+    code = _PERIOD_CODE[low_freq]
+    try:
+        if low_freq == "annual" and np.issubdtype(np.asarray(values).dtype, np.number):
+            low = pd.PeriodIndex([str(int(v)) for v in values], freq=code)
+        else:
+            low = pd.PeriodIndex(values, freq=code)
+    except Exception as err:
+        raise ValueError(
+            f"Could not read the dates as {low_freq} data. For quarterly use dates like "
+            f"'2000Q1' or 2000-03-31; for monthly use '2000-01' or 2000-01-31; "
+            f"for annual use years like 2000. ({err})"
+        )
+    if n > 1 and not np.all(np.diff(low.asi8) == 1):
+        raise ValueError("The dates must be in order, one after the other, with no gaps.")
+    return low
+
+
 def disaggregate(
     data: Union[pd.Series, pd.DataFrame],
     k: int = 4,
     method: Literal["average", "sum"] = "sum",
     date_col: str = None,
+    from_freq: str = "annual",
+    to_freq: str = None,
+    weekday: str = None,
 ) -> pd.DataFrame:
+    """
+    Quadratic-match disaggregation.
+
+    to_freq   : "quarterly", "monthly" or "weekly"  (use this instead of k)
+    from_freq : "annual" (default), "quarterly" or "monthly"
+    k         : old way, still works for annual data: 4, 12 or 52
+    weekday   : only for weekly output. Day of the week used for the weekly dates,
+                for example "WED" or "SUN". If not given, it is the weekday of the
+                first day of your first period (this is what EViews does: if your
+                data starts on 1 Jan 2020, a Wednesday, the weeks are Wednesdays).
+
+    Possible conversions:
+        annual    -> quarterly, monthly, weekly
+        quarterly -> monthly, weekly
+        monthly   -> weekly
+    """
     df = data.copy() if isinstance(data, pd.DataFrame) else data.to_frame()
 
     if date_col is not None:
@@ -103,27 +175,59 @@ def disaggregate(
         years = df.index.values
         series_cols = df.columns.tolist()
 
-    if k == 4:
-        dates = pd.period_range(start=f"{int(years[0])}Q1", periods=len(years)*k, freq="Q")
-    elif k == 12:
-        dates = pd.period_range(start=f"{int(years[0])}-01", periods=len(years)*k, freq="M")
-    elif k == 52:
-        # real weeks: every Sunday that falls in the year (52 or 53 per year), as in EViews
+    low_freq = _clean_freq(from_freq, "from_freq")
+
+    # Old way: only k was given (annual data)
+    if to_freq is None:
+        if low_freq != "annual":
+            raise ValueError("Please give to_freq, for example to_freq='monthly'.")
+        if k in _K_NAMES:
+            high_freq = _K_NAMES[k]
+        else:
+            high_freq = None   # any other k: plain numbers 0, 1, 2, ... as before
+    else:
+        high_freq = _clean_freq(to_freq, "to_freq")
+
+    block_sizes = None
+    n = len(years)
+
+    if high_freq is None:
+        k_use = k
+        dates = np.arange(n * k_use)
+    elif high_freq == "weekly":
+        if low_freq not in _WEEKLY_FROM:
+            raise ValueError("Weekly output needs annual, quarterly or monthly input.")
+        low = _low_periods(years, low_freq, n)
+        # real weeks: every chosen weekday that falls inside each period, as in EViews.
+        # Default weekday = weekday of the first day of the first period (EViews workfile start).
+        if weekday is None:
+            wd = low[0].start_time.day_name()[:3].upper()
+        else:
+            wd = _clean_weekday(weekday)
         week_dates = [
-            pd.date_range(f"{int(y)}-01-01", f"{int(y)}-12-31", freq="W-SUN")
-            for y in years
+            pd.date_range(p.start_time.normalize(), p.end_time.normalize(), freq=f"W-{wd}")
+            for p in low
         ]
         block_sizes = [len(w) for w in week_dates]
-        dates = week_dates[0].append(week_dates[1:]) if len(week_dates) > 1 else week_dates[0]
+        dates = week_dates[0].append(week_dates[1:]) if n > 1 else week_dates[0]
+        k_use = 52 if low_freq == "annual" else (13 if low_freq == "quarterly" else 4)
     else:
-        dates = np.arange(len(years) * k)
+        if (low_freq, high_freq) not in _FIXED_K:
+            raise ValueError(
+                f"Cannot go from {low_freq} to {high_freq}. Possible: annual to quarterly, "
+                "monthly or weekly; quarterly to monthly or weekly; monthly to weekly."
+            )
+        k_use = _FIXED_K[(low_freq, high_freq)]
+        low = _low_periods(years, low_freq, n)
+        code = _PERIOD_CODE[high_freq]
+        dates = pd.period_range(start=low[0].asfreq(code, "S"), periods=n * k_use, freq=code)
 
     result = pd.DataFrame(index=dates)
 
     for col in series_cols:
-        if k == 52:
-            result[col] = quadratic_match(df[col].values, k=k, method=method, block_sizes=block_sizes)
+        if block_sizes is not None:
+            result[col] = quadratic_match(df[col].values, k=k_use, method=method, block_sizes=block_sizes)
         else:
-            result[col] = quadratic_match(df[col].values, k=k, method=method)
+            result[col] = quadratic_match(df[col].values, k=k_use, method=method)
 
     return result
